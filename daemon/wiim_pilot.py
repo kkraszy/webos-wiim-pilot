@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """wiim-pilot: przyciski pilota LG steruja glosnoscia i zrodlem WiiM (HTTP API).
 
 Blokuje urzadzenie wejsciowe pilota (EVIOCGRAB), obsluguje przypisane przyciski,
@@ -7,13 +8,16 @@ Gdy proces zginie, jadro samo zdejmuje blokade i pilot wraca do normalnej pracy.
 
 Mechanizm grab + resend pochodzi z magic_mapper (MIT, Andy Fraley).
 Tylko biblioteka standardowa; na telewizorze dziala jako root.
+Python 3 albo 2.7 - webOS 6.5.3 ma tylko 2.7.
 """
+import errno
 import fcntl
 import json
 import os
 import re
 import select
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -21,12 +25,37 @@ import threading
 import time
 
 try:
-    import http.client
+    try:
+        import http.client as httplib
+    except ImportError:
+        import httplib
     import ssl
 except ImportError:  # okrojony Python na TV - zostaje curl
     ssl = None
 
-VERSION = "1.0.0"
+if sys.version_info[0] == 2:
+    import ctypes
+
+    # JSON daje unicode, a teksty w kodzie to bajty UTF-8; bez tego nie daloby sie ich laczyc.
+    reload(sys)  # noqa: F821
+    sys.setdefaultencoding("utf-8")
+    TEXT = basestring  # noqa: F821
+
+    class _Timespec(ctypes.Structure):
+        _fields_ = [("sec", ctypes.c_long), ("nsec", ctypes.c_long)]
+
+    _librt = ctypes.CDLL("librt.so.1", use_errno=True)
+
+    def monotonic():
+        now = _Timespec()
+        if _librt.clock_gettime(1, ctypes.byref(now)):      # 1 = CLOCK_MONOTONIC
+            raise OSError(ctypes.get_errno(), "clock_gettime")
+        return now.sec + now.nsec / 1e9
+else:
+    TEXT = str
+    monotonic = time.monotonic
+
+VERSION = "1.1.1"
 APP_DIR = os.environ.get("WP_DIR", "/var/lib/wiim-pilot")
 RUN_DIR = os.environ.get("WP_RUN", "/var/run/wiim-pilot")
 
@@ -82,10 +111,11 @@ EN = {
     "Nie ustawiono adresu WiiM": "The WiiM address is not set",
     "WiiM odrzucił komendę %s": "WiiM rejected the command %s",
     "Nieczytelna odpowiedź WiiM": "Unreadable response from WiiM",
-    "WiiM: %s (limit)": "WiiM: %s (limit)",
-    "WiiM: wyciszony": "WiiM: muted",
-    "WiiM: źródło %s": "WiiM: source %s",
-    "WiiM: włączam radio i wyłączam telewizor": "WiiM: starting radio and turning off the TV",
+    "Głośność: %s": "Volume: %s",
+    "Głośność: %s (ustawione maksimum)": "Volume: %s (set maximum)",
+    "Dźwięk wyciszony": "Sound muted",
+    "Źródło dźwięku: %s": "Sound source: %s",
+    "Włączam radio i wyłączam telewizor": "Starting radio and turning off the TV",
     "Radio nie ruszyło (preset %s), telewizor zostaje włączony":
         "Radio did not start (preset %s), the TV stays on",
     "Radio gra, ale telewizor nie dał się wyłączyć": "Radio is playing, but the TV did not turn off",
@@ -117,8 +147,24 @@ def log(message):
     sys.stdout.flush()
 
 
+def output_of(command, timeout):
+    """Wyjscie polecenia; po czasie zabite. Python 2.7 nie zna timeout w subprocess."""
+    with open(os.devnull, "w") as null:
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=null)
+    timer = threading.Timer(timeout, process.kill)
+    timer.daemon = True
+    timer.start()
+    try:
+        out = process.communicate()[0]
+    finally:
+        timer.cancel()
+    if process.returncode:
+        raise subprocess.CalledProcessError(process.returncode, command[0])
+    return out.decode("utf-8", "replace")
+
+
 def write_atomic(path, text):
-    tmp = "%s.%d.%d.tmp" % (path, os.getpid(), threading.get_ident())
+    tmp = "%s.%d.%d.tmp" % (path, os.getpid(), threading.current_thread().ident)
     with open(tmp, "w") as handle:
         handle.write(text)
     os.rename(tmp, path)
@@ -141,7 +187,7 @@ def parse_config(raw):
     config, notes = dict(DEFAULTS), []
 
     ip = raw.get("wiim_ip", "")
-    if isinstance(ip, str) and re.match(r"^[A-Za-z0-9.-]{1,253}$", ip):
+    if isinstance(ip, TEXT) and re.match(r"^[A-Za-z0-9.-]{1,253}$", ip):
         config["wiim_ip"] = ip
     else:
         notes.append(tr("brak poprawnego adresu WiiM"))
@@ -159,13 +205,13 @@ def parse_config(raw):
         if isinstance(raw.get(name), bool):
             config[name] = raw[name]
     for name in ("input_device", "output_device", "ir_device"):
-        if isinstance(raw.get(name), str) and raw[name]:
+        if isinstance(raw.get(name), TEXT) and raw[name]:
             config[name] = raw[name]
 
     keys = {}
     raw_keys = raw.get("keys")
     for code, action in (raw_keys.items() if isinstance(raw_keys, dict) else ()):
-        if not str(code).isdigit() or not isinstance(action, str) or action not in ACTIONS:
+        if not str(code).isdigit() or not isinstance(action, TEXT) or action not in ACTIONS:
             notes.append(tr("pominięto przycisk %s: %s", code, action))
         elif int(code) in PROTECTED:
             notes.append(tr("przycisk %s jest chroniony", code))
@@ -207,8 +253,8 @@ class WiimClient(object):
 
     def _connect(self):
         host, _, port = self.host.partition(":")
-        return http.client.HTTPSConnection(host, int(port or 443),
-                                           timeout=self.timeout, context=self.context)
+        return httplib.HTTPSConnection(host, int(port or 443),
+                                       timeout=self.timeout, context=self.context)
 
     def _request(self, path):
         # Po przerwie WiiM mogl zamknac polaczenie, wtedy probujemy raz na swiezym.
@@ -224,17 +270,15 @@ class WiimClient(object):
                 if response.status != 200:
                     raise WiimError(tr("WiiM odpowiedział HTTP %s", response.status))
                 return body
-            except (OSError, http.client.HTTPException) as error:
+            except (IOError, OSError, httplib.HTTPException) as error:
                 self.close()
                 if not reused:
                     raise WiimError(tr("WiiM nie odpowiada (%s)", error or type(error).__name__))
 
     def _curl(self, path):
         try:
-            return subprocess.check_output(
-                ["curl", "-k", "-s", "-f", "-m", str(self.timeout),
-                 "https://%s%s" % (self.host, path)],
-                stderr=subprocess.DEVNULL).decode("utf-8", "replace")
+            return output_of(["curl", "-k", "-s", "-f", "-m", str(self.timeout),
+                              "https://%s%s" % (self.host, path)], self.timeout + 2)
         except (OSError, subprocess.CalledProcessError) as error:
             raise WiimError(tr("WiiM nie odpowiada (%s)", error))
 
@@ -255,6 +299,56 @@ class WiimClient(object):
                     "playing": data.get("status") == "play"}
         except (ValueError, KeyError, TypeError):
             raise WiimError(tr("Nieczytelna odpowiedź WiiM"))
+
+
+def ssdp_hosts(seconds=3):
+    """Adresy odtwarzaczy UPnP w sieci lokalnej."""
+    query = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\n"
+             "MX: 1\r\nST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n").encode("ascii")
+    hosts = []
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.settimeout(0.5)
+        end, sent = monotonic() + seconds, 0
+        while monotonic() < end:
+            if sent < 3:        # UDP potrafi zginac
+                sock.sendto(query, ("239.255.255.250", 1900))
+                sent += 1
+            try:
+                host = sock.recvfrom(4096)[1][0]
+            except socket.timeout:
+                continue
+            if host not in hosts:
+                hosts.append(host)
+    except (IOError, OSError) as error:
+        sys.stderr.write("SSDP: %s\n" % error)
+    finally:
+        sock.close()
+    return hosts
+
+
+def find_wiim(hosts):
+    """Zostawia tylko urzadzenia z API WiiM (telewizor tez jest odtwarzaczem UPnP)."""
+    found = []
+
+    def check(host):
+        client = WiimClient(timeout=2)
+        client.set_host(host)
+        try:
+            data = json.loads(client.command("getStatusEx"))
+            if data.get("project"):
+                found.append({"ip": host, "name": data.get("DeviceName") or "WiiM"})
+        except (WiimError, ValueError, AttributeError):
+            pass
+        finally:
+            client.close()
+
+    threads = [threading.Thread(target=check, args=(host,)) for host in hosts]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return sorted(found, key=lambda device: device["ip"])
 
 
 class Controller(threading.Thread):
@@ -278,7 +372,7 @@ class Controller(threading.Thread):
         self.status_at = 0
 
     def submit(self, action, step=None):
-        now = time.monotonic()
+        now = monotonic()
         with self.cond:
             if action in ("vol_up", "vol_down"):
                 delta = step or self.config["step"]
@@ -300,7 +394,7 @@ class Controller(threading.Thread):
                     self.cond.wait()
                 action, delta, at = self.queue.pop(0)
                 config = self.config
-            if time.monotonic() - at > ACTION_TTL:
+            if monotonic() - at > ACTION_TTL:
                 continue
             self.client.set_host(config["wiim_ip"])
             try:
@@ -326,20 +420,20 @@ class Controller(threading.Thread):
 
     def fresh_status(self, max_age=5):
         # Glosnosc mogla sie zmienic w aplikacji WiiM, wiec pamietamy ja tylko chwile.
-        if not self.status or time.monotonic() - self.status_at > max_age:
+        if not self.status or monotonic() - self.status_at > max_age:
             self.status = self.client.status()
-            self.status_at = time.monotonic()
+            self.status_at = monotonic()
         return self.status
 
     def set_volume(self, volume):
         self.client.command("setPlayerCmd:vol:%d" % volume)
         self.status["vol"] = volume
-        self.status_at = time.monotonic()
+        self.status_at = monotonic()
 
     def set_mute(self, mute):
         self.client.command("setPlayerCmd:mute:%d" % (1 if mute else 0))
         self.status["mute"] = mute
-        self.status_at = time.monotonic()
+        self.status_at = monotonic()
 
     def perform(self, action, delta, config):
         """Wykonuje akcje, zwraca tekst powiadomienia albo None."""
@@ -360,24 +454,24 @@ class Controller(threading.Thread):
             if volume != current:
                 self.set_volume(volume)
             elif delta > 0:
-                return tr("WiiM: %s (limit)", volume)
-            return "WiiM: %d" % volume
+                return tr("Głośność: %s (ustawione maksimum)", volume)
+            return tr("Głośność: %s", volume)
         if action == "mute":
             status = self.fresh_status(0)
             self.set_mute(not status["mute"])
-            return tr("WiiM: wyciszony") if status["mute"] else "WiiM: %d" % status["vol"]
+            return tr("Dźwięk wyciszony") if status["mute"] else tr("Głośność: %s", status["vol"])
         if action.startswith("radio_off:"):
             return self.radio_off(action.partition(":")[2])
         source = action.partition(":")[2]
         self.client.command("setPlayerCmd:switchmode:" + source)
         self.status = None
-        return tr("WiiM: źródło %s", tr(SOURCE_NAMES[source]))
+        return tr("Źródło dźwięku: %s", tr(SOURCE_NAMES[source]))
 
     def load_presets(self):
         """Nazwy presetow dla panelu; ich brak niczego nie psuje."""
-        if time.monotonic() - self.presets_at < 60:
+        if monotonic() - self.presets_at < 60:
             return
-        self.presets_at = time.monotonic()
+        self.presets_at = monotonic()
         try:
             data = json.loads(self.client.command("getPresetInfo"))
             self.presets = dict((str(p["number"]), str(p["name"])) for p in data["preset_list"])
@@ -386,15 +480,15 @@ class Controller(threading.Thread):
 
     def radio_off(self, preset):
         """Wlacza preset, a telewizor gasi dopiero, gdy WiiM naprawde gra."""
-        self.notify(tr("WiiM: włączam radio i wyłączam telewizor"), False)
+        self.notify(tr("Włączam radio i wyłączam telewizor"), False)
         self.client.command("MCUKeyShortClick:" + preset)
-        end = time.monotonic() + self.RADIO_WAIT
+        end = monotonic() + self.RADIO_WAIT
         while True:
             time.sleep(0.5)
             status = self.fresh_status(0)
             if status["playing"] and status["mode"] not in INPUT_MODES:
                 break
-            if time.monotonic() > end:
+            if monotonic() > end:
                 raise WiimError(tr("Radio nie ruszyło (preset %s), telewizor zostaje włączony", preset))
         if status["mute"]:
             self.set_mute(False)
@@ -408,10 +502,8 @@ class Controller(threading.Thread):
 
 def luna(uri, payload, timeout=8):
     try:
-        out = subprocess.check_output(["luna-send", "-n", "1", uri, json.dumps(payload)],
-                                      stderr=subprocess.DEVNULL, timeout=timeout)
-        return json.loads(out.decode("utf-8", "replace"))
-    except (OSError, ValueError, subprocess.SubprocessError):
+        return json.loads(output_of(["luna-send", "-n", "1", uri, json.dumps(payload)], timeout))
+    except (OSError, ValueError, subprocess.CalledProcessError):
         return {}
 
 
@@ -445,7 +537,7 @@ class Notifier(threading.Thread):
             "luna://com.webos.notification/createToast", {"message": text}))
 
     def notify(self, message, is_error):
-        now = time.monotonic()
+        now = monotonic()
         with self.cond:
             if is_error:
                 if now - self.error_at < 10:
@@ -459,9 +551,11 @@ class Notifier(threading.Thread):
             with self.cond:
                 while self.message is None:
                     self.cond.wait()
-                while self.cond.wait(self.SETTLE):
-                    pass
-                message, self.message = self.message, None
+                message = None
+                while message is not self.message:      # czekamy, az seria ucichnie
+                    message = self.message
+                    self.cond.wait(self.SETTLE)
+                self.message = None
             self.send(message)
 
 
@@ -554,7 +648,7 @@ class PowerWatch(threading.Thread):
                 continue
             log("TV wlaczony, WiiM na zrodle %s" % source)
             if self.config["toast"]:
-                self.notify(tr("WiiM: źródło %s", tr(SOURCE_NAMES[source])), False)
+                self.notify(tr("Źródło dźwięku: %s", tr(SOURCE_NAMES[source])), False)
             return True
         self.notify(tr("Nie udało się przełączyć źródła WiiM"), True)
         return False
@@ -811,7 +905,7 @@ class Remote(object):
 
 class App(object):
     def __init__(self, duration=None):
-        self.deadline = time.monotonic() + duration if duration else None
+        self.deadline = monotonic() + duration if duration else None
         self.config_path = os.path.join(APP_DIR, "config.json")
         self.config_stamp = None
         self.config = dict(DEFAULTS)
@@ -944,7 +1038,7 @@ class App(object):
             self.written = text
 
     def step(self):
-        now = time.monotonic()
+        now = monotonic()
         self.load_config()
         self.poll_ui(now)
         if self.should_grab():
@@ -965,24 +1059,29 @@ class App(object):
         next_step = 0
         while not self.stopping:
             signal.alarm(WATCHDOG)
-            now = time.monotonic()
+            now = monotonic()
             if self.deadline and now >= self.deadline:
                 log("koniec proby")
                 return
             if now >= next_step:
                 self.step()
                 next_step = now + TICK
-            wait = self.remote.timers(time.monotonic())
-            timeout = max(0.0, next_step - time.monotonic())
+            wait = self.remote.timers(monotonic())
+            timeout = max(0.0, next_step - monotonic())
             if wait is not None:
                 timeout = min(timeout, wait)
-            ready = select.select(list(self.remote.fds), [], [], timeout)[0]
+            try:
+                ready = select.select(list(self.remote.fds), [], [], timeout)[0]
+            except (OSError, select.error) as error:
+                if error.args[0] != errno.EINTR:    # 2.7: przerwane sygnalem
+                    raise
+                continue
             for fd in ready:
                 try:
-                    self.remote.read(fd, time.monotonic())
-                except BlockingIOError:
-                    continue
+                    self.remote.read(fd, monotonic())
                 except (IOError, OSError) as error:
+                    if error.errno == errno.EAGAIN:
+                        continue
                     log("utracono pilota: %s" % error)
                     self.remote.error = tr("Utracono połączenie z pilotem")
                     try:
@@ -990,14 +1089,15 @@ class App(object):
                     except (IOError, OSError):
                         # Nie da sie posprzatac: wyjscie z procesu zdejmie blokade.
                         return
-                    self.retry_at = time.monotonic() + 1
+                    self.retry_at = monotonic() + 1
                     break
 
     def stop(self, *_):
         self.stopping = True
 
     def run(self):
-        os.makedirs(RUN_DIR, exist_ok=True)
+        if not os.path.isdir(RUN_DIR):
+            os.makedirs(RUN_DIR)
         for name in ("learn", "learned.json"):
             self._remove(name)
         write_atomic(self.run_path("daemon.pid"), str(os.getpid()))
@@ -1056,6 +1156,8 @@ def probe():
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "--probe":
         probe()
+    elif len(sys.argv) > 1 and sys.argv[1] == "--find":
+        print(json.dumps(find_wiim(ssdp_hosts())))
     elif len(sys.argv) > 2 and sys.argv[1] == "--for":
         App(float(sys.argv[2])).run()
     else:

@@ -125,12 +125,12 @@
     }
 
     var saving = Promise.resolve();
-    function save() {
+    function save(done) {
         render();
         if (!loaded) { return saving; }
         var text = JSON.stringify(config);
         saving = saving.then(function () { return ctl('save ' + q(text)); }).then(function () {
-            notice(info && info.running ? t('Zapisano.') : t('Zapisano. Zadziała po włączeniu sterowania.'));
+            notice(done || (info && info.running ? t('Zapisano.') : t('Zapisano. Zadziała po włączeniu sterowania.')));
         }, function (err) { notice(t('Nie zapisano: {0}', err.message), true); });
         return saving;
     }
@@ -164,7 +164,7 @@
     function headline() {
         var s = info.state || {}, wiim = s.wiim || {};
         if (!info.reachable) { return [t('Brak dostępu do telewizora'), t('{0} Sprawdź, czy Homebrew Channel ma status root.', info.error), true]; }
-        if (!info.python) { return [t('Brak Pythona'), t('Na telewizorze nie ma python3, bez niego sterowanie nie zadziała.'), true]; }
+        if (!info.python) { return [t('Brak Pythona'), t('Na telewizorze nie ma Pythona 3 ani 2.7, bez niego sterowanie nie zadziała.'), true]; }
         if (!info.running) { return [t('Sterowanie wyłączone'), t('Pilot działa jak zwykle.')]; }
         if (s.error) { return [t('Pilot nie steruje WiiM'), s.error, true]; }
         if (s.config_error) { return [t('Sprawdź ustawienia'), s.config_error, true]; }
@@ -343,6 +343,28 @@
         }).catch(function () {});
     }
 
+    function find() {
+        if (busy) { return; }
+        function use(device) {
+            config.wiim_ip = device.ip;
+            save(t('Znaleziono: {0} ({1}).', device.name, device.ip));
+        }
+        notice(t('Szukam WiiM w sieci…'));
+        act(ctl('find')).then(function (out) {
+            var devices = json(out) || [];
+            if (!devices.length) {
+                notice(t('Nie znaleziono WiiM. Sprawdź, czy jest włączony i w tej samej sieci co telewizor.'), true);
+            } else if (devices.length === 1) {
+                use(devices[0]);
+            } else {
+                notice('');
+                openDialog(t('Który WiiM?'), t('Znaleziono kilka urządzeń.'), devices.map(function (device) {
+                    return [device.name, function () { closeDialog(); use(device); }];
+                }).concat([[t('Anuluj'), closeDialog]]), closeDialog);
+            }
+        }).catch(function () {});
+    }
+
     /* ---------- obsluga ---------- */
 
     function setAction(action) {
@@ -391,6 +413,7 @@
     $('clear').addEventListener('click', function () { if (config.keys[selected]) { setAction(null); } });
     $('lang').addEventListener('click', function () { config.lang = config.lang === 'en' ? 'pl' : 'en'; notice(''); save(); });
     $('learn').addEventListener('click', learn);
+    $('find').addEventListener('click', find);
     $('toast').addEventListener('click', function () { config.toast = !config.toast; save(); });
     $('when').addEventListener('click', function () { config.when = config.when === 'always' ? 'optical' : 'always'; save(); });
     $('old-disable').addEventListener('click', function () {

@@ -181,7 +181,7 @@ class ControllerTest(unittest.TestCase):
             self.ctl.submit("vol_up")
         self.drain()
         self.assertEqual(self.wiim.commands, ["setPlayerCmd:vol:31"])
-        self.assertEqual(self.toasts, [("WiiM: 31", False)])
+        self.assertEqual(self.toasts, [("Głośność: 31", False)])
 
     def test_limit(self):
         self.wiim.vol = 59
@@ -215,7 +215,7 @@ class ControllerTest(unittest.TestCase):
         self.ctl.submit("source:optical")
         self.drain()
         self.assertEqual(self.wiim.commands, ["setPlayerCmd:switchmode:optical"])
-        self.assertEqual(self.toasts, [("WiiM: źródło optyczne", False)])
+        self.assertEqual(self.toasts, [("Źródło dźwięku: optyczne", False)])
 
     def radio(self, turned_off=True):
         calls = []
@@ -261,6 +261,15 @@ class ControllerTest(unittest.TestCase):
         self.drain()
         self.assertFalse(self.states[-1]["ok"])
         self.assertTrue(self.toasts[0][1])
+
+
+class FindTest(unittest.TestCase):
+    def test_only_devices_with_wiim_api(self):
+        wiim = FakeWiim()
+        self.addCleanup(wiim.close)
+        host = "127.0.0.1:%d" % wiim.port
+        self.assertEqual(wp.find_wiim(["127.0.0.1:1", host]), [{"ip": host, "name": "WiiM Test"}])
+        self.assertEqual(wp.find_wiim([]), [])
 
 
 class PowerTest(unittest.TestCase):
@@ -322,7 +331,7 @@ class PowerTest(unittest.TestCase):
         wiim.drop_next = True
         self.assertTrue(watch.switch())
         self.assertEqual(wiim.commands, ["setPlayerCmd:switchmode:optical"])
-        self.assertEqual(toasts, ["WiiM: źródło optyczne"])
+        self.assertEqual(toasts, ["Źródło dźwięku: optyczne"])
 
 
 class ConfigTest(unittest.TestCase):

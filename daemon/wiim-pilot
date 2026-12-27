@@ -2,7 +2,7 @@
 #
 # wiim-pilot - sterowanie daemonem na telewizorze (root).
 # Uzycie: wiim-pilot {trial|enable|disable|start|stop|restart|status|probe|uninstall}
-# Panel uzywa dodatkowo: ui, save JSON, learn, unlearn, old-disable.
+# Panel uzywa dodatkowo: ui, save JSON, find, learn, unlearn, old-disable.
 
 export WP_DIR="${WP_DIR:-/var/lib/wiim-pilot}"
 export WP_RUN="${WP_RUN:-/var/run/wiim-pilot}"
@@ -16,7 +16,7 @@ TRIAL_SECONDS=30
 
 PY="${WP_PYTHON:-}"
 if [ -z "$PY" ]; then
-    for p in /usr/bin/python3 /usr/local/bin/python3 /opt/bin/python3; do
+    for p in /usr/bin/python3 /usr/local/bin/python3 /opt/bin/python3 /usr/bin/python2.7; do
         [ -x "$p" ] && PY=$p && break
     done
 fi
@@ -31,7 +31,7 @@ super_pid() { pid_of supervisor __supervise; }
 
 need_python() {
     [ -n "$PY" ] && return 0
-    echo "Na telewizorze nie ma python3." >&2
+    echo "Na telewizorze nie ma Pythona 3 ani 2.7." >&2
     return 1
 }
 
@@ -136,9 +136,16 @@ ui() {
 # Wylacza wczesniejszy projekt (wiim-hdmi): oba daemony przelaczalyby zrodlo
 # na zmiane. Pliki zostaja; powrot: cp /var/lib/wiim-hdmi/wiim-hdmi do init.d i start.
 old_disable() {
-    c=$(dirname "$OLD_CONFIG")/wiim-hdmi
-    [ -x "$c" ] && "$c" stop
     rm -f "$INITD/wiim-hdmi"
+    # Nie przez "wiim-hdmi stop": zabija wszystko z __supervise w nazwie, takze
+    # naszego nadzorce. Najpierw nadzorca, inaczej wskrzesi daemona.
+    for name in 'wiim-hdmi __supervise' 'wiim-hdmi-daemon\.sh'; do
+        for d in /proc/[0-9]*; do
+            { tr '\0' ' ' < "$d/cmdline"; } 2>/dev/null | grep -q "^/bin/sh [^ ]*$name *$" &&
+                kill -9 "${d#/proc/}" 2>/dev/null
+        done
+    done
+    return 0
 }
 
 case "$1" in
@@ -154,6 +161,7 @@ case "$1" in
         if [ -n "$d" ]; then echo "dziala (pid $d)"; cat "$WP_RUN/state.json"; echo
         else echo "nie dziala"; fi ;;
     probe) need_python && "$PY" "$SRC/wiim_pilot.py" --probe $2 ;;
+    find) need_python && "$PY" "${WP_DAEMON:-$SRC/wiim_pilot.py}" --find ;;
     log) tail -n 60 "$LOG" 2>/dev/null || echo "log jest pusty" ;;
     ui) ui ;;
     save) save "$2" ;;

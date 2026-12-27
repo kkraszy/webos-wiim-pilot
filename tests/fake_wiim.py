@@ -50,6 +50,8 @@ class FakeWiim(object):
         if command == "getPlayerStatus":
             return json.dumps({"vol": str(self.vol), "mute": str(self.mute),
                                "mode": self.mode, "status": "play"})
+        if command == "getStatusEx":
+            return json.dumps({"DeviceName": "WiiM Test", "project": "WiiM_Amp_4layer"})
         if command == "getPresetInfo":
             return json.dumps({"preset_num": 1, "preset_list": [{"number": 1, "name": "Radio Test"}]})
         self.commands.append(command)

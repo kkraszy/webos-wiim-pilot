@@ -11,6 +11,7 @@ window.EN = {
     'Wyłącz stary skrypt': 'Turn off the old script',
     'Ustawienia': 'Settings',
     'Adres WiiM': 'WiiM address',
+    'Wykryj': 'Detect',
     'Skok głośności': 'Volume step',
     'Najwyższa głośność': 'Maximum volume',
     'Komunikaty na ekranie': 'On-screen messages',
@@ -39,7 +40,7 @@ window.EN = {
     'Brak dostępu do telewizora': 'No access to the TV',
     '{0} Sprawdź, czy Homebrew Channel ma status root.': '{0} Check that Homebrew Channel has root status.',
     'Brak Pythona': 'Python is missing',
-    'Na telewizorze nie ma python3, bez niego sterowanie nie zadziała.': 'The TV has no python3, and control cannot work without it.',
+    'Na telewizorze nie ma Pythona 3 ani 2.7, bez niego sterowanie nie zadziała.': 'The TV has neither Python 3 nor 2.7, and control cannot work without it.',
     'Sterowanie wyłączone': 'Control is off',
     'Pilot działa jak zwykle.': 'The remote works as usual.',
     'Pilot nie steruje WiiM': 'The remote is not controlling WiiM',
@@ -77,6 +78,12 @@ window.EN = {
     'Więcej': 'More',
 
     'Najpierw wpisz adres WiiM.': 'Enter the WiiM address first.',
+    'Szukam WiiM w sieci…': 'Looking for WiiM on the network…',
+    'Nie znaleziono WiiM. Sprawdź, czy jest włączony i w tej samej sieci co telewizor.':
+        'No WiiM found. Check that it is on and on the same network as the TV.',
+    'Znaleziono: {0} ({1}).': 'Found: {0} ({1}).',
+    'Który WiiM?': 'Which WiiM?',
+    'Znaleziono kilka urządzeń.': 'Several devices were found.',
     'Sprawdź głośność i strzałki.\nBez potwierdzenia sterowanie wyłączy się za {0} s.':
         'Try the volume buttons and the arrows.\nWithout confirmation, control turns off in {0} s.',
     'Czy pilot działa?': 'Does the remote work?',

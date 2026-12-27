@@ -11,12 +11,12 @@ waits until the radio is playing, and only then turns the TV off. If the radio d
 the TV stays on.
 
 Target: a rooted LG OLED B1 (webOS 6.5.3) with Homebrew Channel. Other models are untested.
-**It has not been run on a TV yet**, see "First run".
+It runs on that TV; the "play radio and turn off the TV" action has not been checked there yet.
 
 ## Requirements
 
 - a rooted LG TV with [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel) and SSH access as `root`;
-- `python3` on the TV (the diagnostics below check for it);
+- Python 3 or 2.7 on the TV (the diagnostics below check for it);
 - a WiiM on the same network, preferably with a reserved IP address;
 - on the computer: `python3`, `tar`, `ssh`, `scp`, and `sshpass` if you want to pass the password in `TV_PASS`.
 
@@ -28,7 +28,7 @@ Replace `TV_IP` and `WIIM_IP` with your own addresses.
 
    ```sh
    scp -O daemon/wiim_pilot.py root@TV_IP:/tmp/
-   ssh root@TV_IP 'python3 /tmp/wiim_pilot.py --probe WIIM_IP'
+   ssh root@TV_IP 'python /tmp/wiim_pilot.py --probe WIIM_IP'
    ```
 
    The output is in Polish. It should list the remote `LGE M-RCU - Builtin [0]` and the output
@@ -37,7 +37,7 @@ Replace `TV_IP` and `WIIM_IP` with your own addresses.
 2. Install the app: `TV_PASS=... ./deploy-app.sh TV_IP`
 3. Connect the optical cable and select optical sound output on the TV. If the WiiM stays silent,
    set the digital sound output format to PCM.
-4. Open **WiiM Pilot**, enter the WiiM address, choose the source for when the TV turns on, and
+4. Open **WiiM Pilot**, press **Detect** next to the WiiM address (or enter it by hand), choose the source for when the TV turns on, and
    press **Turn on control**. You have 25 s to confirm with the remote that everything works.
    Without confirmation, control turns itself off.
 
@@ -56,7 +56,7 @@ Otherwise both would switch the source each time the TV turns on. Without the pa
 
 ## How it works
 
-The daemon (`daemon/wiim_pilot.py`, plain Python 3 with no dependencies) takes exclusive access to
+The daemon (`daemon/wiim_pilot.py`, plain Python 3 or 2.7 with no dependencies) takes exclusive access to
 the remote's input device with `EVIOCGRAB`. It turns assigned buttons into HTTPS commands and passes
 everything else, including the pointer, back to the system through the remote's second input device.
 The idea comes from [magic_mapper](https://github.com/andrewfraley/magic_mapper) (MIT).

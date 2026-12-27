@@ -46,10 +46,10 @@ class TranslationTest(unittest.TestCase):
         self.addCleanup(wp.set_lang, {"lang": "pl"})
         for raw in ({"lang": "en"}, {"lang": "de"}, {}, None):
             wp.set_lang(raw)
-            self.assertEqual(wp.tr("WiiM: wyciszony"), "WiiM: muted")
-        self.assertEqual(wp.tr("WiiM: źródło %s", wp.tr("optyczne")), "WiiM: source optical")
+            self.assertEqual(wp.tr("Dźwięk wyciszony"), "Sound muted")
+        self.assertEqual(wp.tr("Źródło dźwięku: %s", wp.tr("optyczne")), "Sound source: optical")
         wp.set_lang({"lang": "pl"})
-        self.assertEqual(wp.tr("WiiM: wyciszony"), "WiiM: wyciszony")
+        self.assertEqual(wp.tr("Dźwięk wyciszony"), "Dźwięk wyciszony")
 
 
 if __name__ == "__main__":

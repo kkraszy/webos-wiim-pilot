@@ -10,7 +10,7 @@ Można też przypisać przycisk „włącz radio i wyłącz telewizor”: urucha
 czeka, aż radio zagra, i dopiero wtedy gasi TV. Jeśli radio nie ruszy, telewizor zostaje włączony.
 
 Cel: zrootowany LG OLED B1 (webOS 6.5.3) z Homebrew Channel.
-**Na telewizorze jeszcze nieuruchamiane**, patrz „Pierwsze uruchomienie”.
+Działa na tym telewizorze; nie sprawdzono na nim jeszcze funkcji „włącz radio i wyłącz telewizor”.
 
 ## Pierwsze uruchomienie
 
@@ -18,15 +18,15 @@ Cel: zrootowany LG OLED B1 (webOS 6.5.3) z Homebrew Channel.
 
    ```sh
    scp -O daemon/wiim_pilot.py root@192.168.18.123:/tmp/
-   ssh root@192.168.18.123 'python3 /tmp/wiim_pilot.py --probe 192.168.18.12'
+   ssh root@192.168.18.123 'python /tmp/wiim_pilot.py --probe 192.168.18.12'
    ```
 
-   Powinna pokazać python3, pilota `LGE M-RCU - Builtin [0]`, wyjście `Builtin [2]`,
+   Powinna pokazać wersję Pythona (3 albo 2.7), pilota `LGE M-RCU - Builtin [0]`, wyjście `Builtin [2]`,
    wyjście dźwięku, stan TV i głośność WiiM.
 2. Instalacja: `TV_PASS=... ./deploy-app.sh 192.168.18.123`
 3. Podłącz kabel optyczny i wybierz w telewizorze wyjście optyczne. Jeśli WiiM milczy,
    ustaw format cyfrowego wyjścia dźwięku na PCM.
-4. Otwórz **WiiM Pilot**, wybierz źródło po włączeniu telewizora i naciśnij
+4. Otwórz **WiiM Pilot**, przy adresie WiiM naciśnij **Wykryj** (albo wpisz go ręcznie), wybierz źródło po włączeniu telewizora i naciśnij
    **Włącz sterowanie**. Masz 25 s, żeby potwierdzić pilotem, że wszystko działa. Bez tego
    sterowanie samo się wyłączy.
 5. Jeśli działa wcześniejszy skrypt `wiim-hdmi`, panel zaproponuje jego wyłączenie. Inaczej po każdym
@@ -44,7 +44,7 @@ sh wiim-pilot old-disable    # wyłącz wcześniejszy skrypt wiim-hdmi
 
 ## Jak to działa
 
-Daemon (`daemon/wiim_pilot.py`, sam Python 3 bez bibliotek) blokuje urządzenie wejściowe pilota
+Daemon (`daemon/wiim_pilot.py`, sam Python 3 lub 2.7, bez bibliotek) blokuje urządzenie wejściowe pilota
 przez `EVIOCGRAB`. Przypisane przyciski zamienia na polecenia HTTPS, a wszystko inne, także
 kursor, oddaje systemowi przez drugie urządzenie pilota. Pomysł pochodzi
 z [magic_mapper](https://github.com/andrewfraley/magic_mapper) (MIT).

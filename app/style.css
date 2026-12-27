@@ -66,6 +66,8 @@ button:focus, input:focus { box-shadow: 0 0 0 4px var(--room), 0 0 0 9px var(--t
 #old p { margin-top: 16px; font-size: 24px; }
 .row { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; min-height: 60px; }
 .row input { width: 290px; text-align: center; }
+.address { display: flex; }
+.address button { margin-right: 16px; }
 .row > button { min-width: 290px; }
 .stepper { display: flex; align-items: center; width: 290px; justify-content: space-between; }
 .stepper button { width: 84px; padding: 0; font-size: 34px; }
@@ -79,4 +81,4 @@ button:focus, input:focus { box-shadow: 0 0 0 4px var(--room), 0 0 0 9px var(--t
 #overlay > div { background: var(--room); border-radius: 28px; padding: 56px 64px; width: 980px; }
 #overlay h2 { font-size: 46px; }
 #overlay p { font-size: 30px; margin: 18px 0 40px; white-space: pre-line; }
-#dialog-buttons button { min-height: 76px; margin-right: 24px; padding: 0 36px; }
+#dialog-buttons button { min-height: 76px; margin: 0 24px 16px 0; padding: 0 36px; }

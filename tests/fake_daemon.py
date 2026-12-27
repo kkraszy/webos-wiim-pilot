@@ -36,5 +36,7 @@ wp.luna = lambda uri, payload, timeout=8: {"settings": {"soundOutput": "external
                                           "returnValue": True}
 connect = wp.WiimClient.set_host
 wp.WiimClient.set_host = lambda self, host: connect(self, "127.0.0.1:" + os.environ["FAKE_WIIM_PORT"])
-threading.Thread(target=feed, daemon=True).start()
+wp.ssdp_hosts = lambda: ["127.0.0.1"]
+if "--find" not in sys.argv:
+    threading.Thread(target=feed, daemon=True).start()
 wp.main()

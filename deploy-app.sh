@@ -18,11 +18,11 @@ SSH_OPTS="-o StrictHostKeyChecking=accept-new -o HostKeyAlgorithms=+ssh-rsa -o P
 
 # Logowanie haslem: TV_PASS=alpine ./deploy-app.sh ...  (wymaga sshpass).
 SSH="ssh"
-SCP="scp"
+SCP="scp -O"
 if [ -n "$TV_PASS" ]; then
     if command -v sshpass >/dev/null 2>&1; then
         SSH="sshpass -p $TV_PASS ssh"
-        SCP="sshpass -p $TV_PASS scp"
+        SCP="sshpass -p $TV_PASS scp -O"
         SSH_OPTS="$SSH_OPTS -o PreferredAuthentications=password"
     else
         echo "TV_PASS ustawione, ale brak sshpass - bede pytac o haslo." >&2
