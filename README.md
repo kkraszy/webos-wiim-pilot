@@ -53,6 +53,9 @@ z [magic_mapper](https://github.com/andrewfraley/magic_mapper) (MIT).
 do procesów systemowych i na każde naciśnięcie uruchamia powłokę. Tu, gdy daemon zginie, jądro
 samo zdejmuje blokadę i pilot działa normalnie. Nie używaj obu naraz do tych samych przycisków.
 
+Głośność pokazuje cienki pasek u góry ekranu. To osobna mała aplikacja (`osd/`), którą
+`deploy-app.sh` instaluje razem z panelem. Bez niej pojawia się zwykłe powiadomienie.
+
 Zabezpieczenia:
 
 - zasilanie, Home, Wstecz, OK i strzałek nie da się przypisać;
@@ -101,7 +104,7 @@ Usunięcie samej aplikacji z menu nie usuwa daemona, najpierw uruchom `uninstall
 ```sh
 python3 -m unittest discover tests   # testy
 python3 tests/preview.py             # panel w przeglądarce, udawany pilot i WiiM
-./build-ipk.sh                       # sam pakiet
+./build-ipk.sh                       # same pakiety
 ```
 
 ## Licencja

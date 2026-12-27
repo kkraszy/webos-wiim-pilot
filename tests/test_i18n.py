@@ -37,7 +37,7 @@ class TranslationTest(unittest.TestCase):
 
     def test_daemon(self):
         source = read("daemon/wiim_pilot.py")
-        used = set(re.findall(r'\btr\("([^"]+)"', source)) | {"optyczne"}
+        used = set(re.findall(r'\btr\("([^"]+)"', source)) | {"Głośność: %s"} | {"optyczne"}
         self.assertEqual(used, set(wp.EN))
         for polish, english in wp.EN.items():
             self.assertEqual(polish.count("%s"), english.count("%s"))

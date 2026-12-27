@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Buduje pakiet .ipk z aplikacja sterujaca (katalogi app/ i daemon/).
+# Buduje pakiety .ipk: panel (app/ i daemon/) oraz pasek glosnosci (osd/).
 # Uruchamiany NA KOMPUTERZE: ./build-ipk.sh
 #
 # Nie wymaga webOS SDK - ipk to zwykle archiwum ar z trzema skladnikami.
@@ -9,8 +9,16 @@
 set -e
 
 SRC_DIR=$(cd "$(dirname "$0")" && pwd)
-APP_SRC="$SRC_DIR/app"
 BUILD_DIR="$SRC_DIR/build"
+
+# Bez argumentu: oba pakiety, kazdy w osobnym przebiegu.
+if [ $# -eq 0 ]; then
+    rm -rf "$BUILD_DIR"
+    "$0" app
+    "$0" osd
+    exit 0
+fi
+APP_SRC="$SRC_DIR/$1"
 
 APP_ID=$(sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$APP_SRC/appinfo.json" | head -1)
 VERSION=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$APP_SRC/appinfo.json" | head -1)
@@ -18,21 +26,22 @@ TITLE=$(sed -n 's/.*"title"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$APP_SR
 VENDOR=$(sed -n 's/.*"vendor"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$APP_SRC/appinfo.json" | head -1)
 IPK="$BUILD_DIR/${APP_ID}_${VERSION}_all.ipk"
 
-rm -rf "$BUILD_DIR"
-STAGE="$BUILD_DIR/stage"
+STAGE="$BUILD_DIR/stage-$1"
+rm -rf "$STAGE"
 APP_DST="$STAGE/data/usr/palm/applications/$APP_ID"
 PKG_DST="$STAGE/data/usr/palm/packages/$APP_ID"
-mkdir -p "$APP_DST/scripts" "$PKG_DST" "$STAGE/control"
+mkdir -p "$APP_DST" "$PKG_DST" "$STAGE/control"
 
-cp "$APP_SRC/appinfo.json" "$APP_SRC/index.html" "$APP_SRC/style.css" \
-   "$APP_SRC/app.js" "$APP_SRC/i18n.js" "$APP_SRC/icon.png" "$APP_SRC/largeIcon.png" "$APP_DST/"
+cp "$APP_SRC"/*.json "$APP_SRC"/*.html "$SRC_DIR/app/icon.png" "$APP_DST/"
 
 # Skrypty jada w pakiecie - aplikacja instaluje je stamtad na telewizorze.
-for f in wiim_pilot.py wiim-pilot; do
-    cp "$SRC_DIR/daemon/$f" "$APP_DST/scripts/$f"
-    chmod 755 "$APP_DST/scripts/$f"
-done
-chmod 644 "$APP_DST"/*.json "$APP_DST"/*.html "$APP_DST"/*.css "$APP_DST"/*.js "$APP_DST"/*.png
+if [ "$1" = app ]; then
+    cp "$APP_SRC"/*.css "$APP_SRC"/*.js "$APP_SRC/largeIcon.png" "$APP_DST/"
+    mkdir "$APP_DST/scripts"
+    cp "$SRC_DIR/daemon/wiim_pilot.py" "$SRC_DIR/daemon/wiim-pilot" "$APP_DST/scripts/"
+fi
+find "$APP_DST" -type f -exec chmod 644 {} +
+[ "$1" != app ] || chmod 755 "$APP_DST"/scripts/*
 
 cat > "$PKG_DST/packageinfo.json" <<JSON
 {

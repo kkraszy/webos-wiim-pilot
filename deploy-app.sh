@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Buduje ipk i instaluje aplikacje na telewizorze przez SSH.
+# Buduje oba pakiety ipk (panel i pasek glosnosci) i instaluje je na telewizorze przez SSH.
 # Uruchamiany NA KOMPUTERZE: ./deploy-app.sh [IP_TV]
 #
 # Po instalacji ikona "WiiM Pilot" pojawia sie w menu telewizora (Home -> Aplikacje).
@@ -31,8 +31,9 @@ fi
 
 "$SRC_DIR/build-ipk.sh"
 
-APP_ID=$(sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$SRC_DIR/app/appinfo.json" | head -1)
-VERSION=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$SRC_DIR/app/appinfo.json" | head -1)
+install_app() {
+APP_ID=$(sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$SRC_DIR/$1/appinfo.json" | head -1)
+VERSION=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$SRC_DIR/$1/appinfo.json" | head -1)
 IPK="$SRC_DIR/build/${APP_ID}_${VERSION}_all.ipk"
 REMOTE_IPK="/tmp/$(basename "$IPK")"
 
@@ -40,7 +41,7 @@ echo "==> Kopiuje ${IPK} na ${TV_USER}@${TV_IP}:${REMOTE_IPK}"
 # shellcheck disable=SC2086
 $SCP $SSH_OPTS "$IPK" "${TV_USER}@${TV_IP}:${REMOTE_IPK}"
 
-echo "==> Instaluje aplikacje na telewizorze"
+echo "==> Instaluje ${APP_ID} na telewizorze"
 # Czekamy na wynik i dopiero wtedy kasujemy pakiet: instalator czyta go w tle.
 # shellcheck disable=SC2086
 $SSH $SSH_OPTS "${TV_USER}@${TV_IP}" "
@@ -58,6 +59,10 @@ $SSH $SSH_OPTS "${TV_USER}@${TV_IP}" "
     rm -f ${REMOTE_IPK} \$L
     exit \$ok
 "
+}
+
+install_app osd
+install_app app
 
 echo
 echo "Gotowe. Ikona 'WiiM Pilot' powinna byc w menu telewizora."

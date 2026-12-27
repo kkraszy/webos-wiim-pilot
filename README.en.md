@@ -65,6 +65,9 @@ The idea comes from [magic_mapper](https://github.com/andrewfraley/magic_mapper)
 library into system processes and starts a shell for every press. Here, if the daemon dies, the
 kernel releases the remote and it works normally again. Do not use both for the same buttons.
 
+A thin bar at the top of the screen shows the volume. It is a separate small app (`osd/`) that
+`deploy-app.sh` installs together with the panel. Without it you get a regular notification.
+
 Safeguards:
 
 - Power, Home, Back, OK and the arrows cannot be reassigned;

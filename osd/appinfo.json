@@ -1,0 +1,17 @@
+{
+  "id": "org.webosbrew.wiimpilot.osd",
+  "version": "1.2.1",
+  "vendor": "karol",
+  "type": "web",
+  "main": "index.html",
+  "title": "WiiM Pilot - pasek głośności",
+  "icon": "icon.png",
+  "defaultWindowType": "floating",
+  "transparent": true,
+  "visible": false,
+  "noSplashOnLaunch": true,
+  "spinnerOnLaunch": false,
+  "handlesRelaunch": true,
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true
+}

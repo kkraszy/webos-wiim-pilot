@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<!--
+  Pasek glosnosci nad obrazem. Okno "floating" nie przerywa filmu; daemon uruchamia je
+  z parametrami {vol, mute, limit}, a przy kolejnych zmianach dostaje webOSRelaunch.
+  U gory ekranu, zeby nie zaslanial napisow. Skladnia pod Chromium 79 (webOS 6).
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920">
+<title>WiiM Pilot</title>
+<script>
+// Okno dostaje fokus przy otwarciu i zabieraloby klawisze aplikacji pod spodem. Oddac go mozna
+// dopiero, gdy juz go ma, a system reaguje tylko na zmiane, stad true i zaraz false.
+// Nie wolac activate() ani hide(): pierwsze zabiera fokus znowu, drugie go nie oddaje.
+var system = window.webOSSystem || window.PalmSystem || {};
+if (system.window) {
+    setInterval(function () {
+        if (document.hasFocus()) {
+            system.window.setFocus(true);
+            system.window.setFocus(false);
+        }
+    }, 15);
+    system.window.setInputRegion([{ x: 0, y: 0, width: 1, height: 1 }]);    // kursor trafia pod spod
+}
+</script>
+<style>
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+#bar {
+    position: absolute; top: 56px; left: 680px; width: 560px; height: 60px; box-sizing: border-box;
+    padding: 0 26px 0 30px; border-radius: 30px; background: rgba(10, 16, 18, .62);
+    display: flex; align-items: center; opacity: 0; transition: opacity .18s;
+}
+#bar.on { opacity: 1; }
+#track { flex: 1; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .24); overflow: hidden; }
+#fill { height: 100%; background: #fff; transform: translateX(-100%); transition: transform .13s linear; }
+#value { width: 68px; text-align: right; color: #fff; font: 600 30px/60px "LG Smart UI", Roboto, sans-serif; }
+#muted { display: none; width: 30px; height: 30px; margin-left: 38px; }
+.mute #fill { opacity: .35; }
+.mute #value { display: none; }
+.mute #muted { display: block; }
+.limit #fill { background: #f0b64a; }
+</style>
+</head>
+<body>
+<div id="bar">
+    <div id="track"><div id="fill"></div></div>
+    <div id="value"></div>
+    <svg id="muted" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4zM16 9.5l5 5M21 9.5l-5 5"/></svg>
+</div>
+<script>
+(function () {
+    'use strict';
+    var IDLE = 4000;        // chwila na kolejna zmiane, potem okno sie zamyka
+    var bar = document.getElementById('bar');
+    var timer;
+
+    function show(params) {
+        if (typeof params === 'string') { try { params = JSON.parse(params); } catch (e) { params = null; } }
+        if (!params || typeof params.vol !== 'number') { window.close(); return; }
+        var volume = Math.max(0, Math.min(100, params.vol));
+        document.getElementById('fill').style.transform = 'translateX(' + (volume - 100) + '%)';
+        document.getElementById('value').textContent = volume;
+        bar.className = 'on' + (params.mute ? ' mute' : '') + (params.limit ? ' limit' : '');
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+            bar.className = bar.className.replace('on', '');
+            timer = setTimeout(function () { window.close(); }, IDLE);
+        }, 1400);
+    }
+
+    document.addEventListener('webOSRelaunch', function (event) { show(event.detail); }, true);
+    show(system.launchParams);
+}());
+</script>
+</body>
+</html>

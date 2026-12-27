@@ -83,9 +83,9 @@ class RemoteTest(unittest.TestCase):
     def test_volume_repeats_and_stops(self):
         self.grab()
         self.feed(key(VOL_UP, 1), 0.0)
-        self.assertAlmostEqual(self.remote.timers(0.1), 0.3)
-        self.remote.timers(0.41)
-        self.remote.timers(0.60)
+        self.assertAlmostEqual(self.remote.timers(0.1), 0.2)
+        self.remote.timers(0.31)
+        self.remote.timers(0.42)
         self.assertEqual(self.actions, [("vol_up", None), ("vol_up", 1), ("vol_up", 1)])
         self.feed(key(VOL_UP, 0), 0.7)
         self.assertIsNone(self.remote.timers(5))
@@ -196,6 +196,28 @@ class ControllerTest(unittest.TestCase):
         self.ctl.submit("vol_down")
         self.drain()
         self.assertEqual(self.wiim.vol, 73)
+
+    def test_volume_bar(self):
+        bars = []
+        self.ctl.show_bar = lambda bar, message: bars.append((bar, message))
+        self.wiim.vol = 57
+        for action in ("vol_up", "vol_up", "mute"):
+            self.ctl.submit(action)
+            self.drain()
+        self.assertEqual(bars, [
+            ({"vol": 59, "mute": False, "limit": False}, "Głośność: 59"),
+            ({"vol": 60, "mute": False, "limit": True}, "Głośność: 60 (ustawione maksimum)"),
+            ({"vol": 60, "mute": True, "limit": False}, "Dźwięk wyciszony")])
+        self.assertEqual(self.toasts, [])
+
+    def test_toast_when_bar_app_is_missing(self):
+        for reply, toasts in (({"returnValue": True}, []), ({}, [("Głośność: 5", False)])):
+            shown = []
+            bar = wp.VolumeBar(lambda m, e: shown.append((m, e)), lambda state: reply)
+            bar.start()
+            bar.show({"vol": 5}, "Głośność: 5")
+            time.sleep(0.2)
+            self.assertEqual(shown, toasts)
 
     def test_floor(self):
         self.wiim.vol = 1

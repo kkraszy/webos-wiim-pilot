@@ -55,9 +55,11 @@ else:
     TEXT = str
     monotonic = time.monotonic
 
-VERSION = "1.1.1"
+VERSION = "1.2.1"
 APP_DIR = os.environ.get("WP_DIR", "/var/lib/wiim-pilot")
 RUN_DIR = os.environ.get("WP_RUN", "/var/run/wiim-pilot")
+
+OSD_APP = "org.webosbrew.wiimpilot.osd"
 
 EVENT = struct.Struct("llHHi")
 EV_SYN, EV_KEY, EV_MSC = 0, 1, 4
@@ -70,8 +72,8 @@ EVIOCGKEY = 0x80000000 | (KEY_BYTES << 16) | (0x45 << 8) | 0x18
 # OK, strzalki, power, klik kolka, back, home.
 PROTECTED = frozenset([28, 103, 105, 106, 108, 116, 272, 412, 773])
 
-REPEAT_AFTER = 0.4
-REPEAT_EVERY = 0.15
+REPEAT_AFTER = 0.3
+REPEAT_EVERY = 0.1
 REPEAT_LIMIT = 10.0     # zgubione "puszczenie" nie moze podglasniac bez konca
 ACTION_TTL = 3.0        # stare polecenia przepadaja, zamiast odpalic po powrocie WiiM
 LEARN_SECONDS = 15
@@ -356,13 +358,15 @@ class Controller(threading.Thread):
 
     RADIO_WAIT = 12     # tyle ma radio na start, zanim uznamy, ze nie gra
 
-    def __init__(self, client, notify, on_state, turn_off_tv=None):
+    def __init__(self, client, notify, on_state, turn_off_tv=None, show_bar=None):
         threading.Thread.__init__(self)
         self.daemon = True
         self.client = client
         self.notify = notify
         self.on_state = on_state
         self.turn_off_tv = turn_off_tv
+        self.show_bar = show_bar
+        self.bar = None         # stan dla paska glosnosci po ostatniej akcji
         self.presets = {}
         self.presets_at = -1000
         self.config = dict(DEFAULTS)
@@ -398,6 +402,7 @@ class Controller(threading.Thread):
                 continue
             self.client.set_host(config["wiim_ip"])
             try:
+                self.bar = None
                 message = self.perform(action, delta, config)
             except WiimError as error:
                 self.status = None
@@ -416,7 +421,17 @@ class Controller(threading.Thread):
                                if self.status["mode"] in MODES
                                else tr("tryb %s", self.status["mode"])})
             if message and config["toast"]:
-                self.notify(message, False)
+                if self.bar and self.show_bar:
+                    self.show_bar(self.bar, message)
+                else:
+                    self.notify(message, False)
+
+    def volume_message(self, limit=False):
+        status = self.status
+        self.bar = {"vol": status["vol"], "mute": status["mute"], "limit": limit}
+        if status["mute"]:
+            return tr("Dźwięk wyciszony")
+        return tr("Głośność: %s (ustawione maksimum)" if limit else "Głośność: %s", status["vol"])
 
     def fresh_status(self, max_age=5):
         # Glosnosc mogla sie zmienic w aplikacji WiiM, wiec pamietamy ja tylko chwile.
@@ -453,13 +468,11 @@ class Controller(threading.Thread):
                 volume = max(0, current + delta)
             if volume != current:
                 self.set_volume(volume)
-            elif delta > 0:
-                return tr("Głośność: %s (ustawione maksimum)", volume)
-            return tr("Głośność: %s", volume)
+            return self.volume_message(limit=delta > 0 and volume >= limit)
         if action == "mute":
             status = self.fresh_status(0)
             self.set_mute(not status["mute"])
-            return tr("Dźwięk wyciszony") if status["mute"] else tr("Głośność: %s", status["vol"])
+            return self.volume_message()
         if action.startswith("radio_off:"):
             return self.radio_off(action.partition(":")[2])
         source = action.partition(":")[2]
@@ -557,6 +570,34 @@ class Notifier(threading.Thread):
                     self.cond.wait(self.SETTLE)
                 self.message = None
             self.send(message)
+
+
+class VolumeBar(threading.Thread):
+    """Pasek glosnosci (aplikacja osd/). Pokazuje tylko najnowszy stan; gdy aplikacji
+    nie ma, zostaje zwykle powiadomienie."""
+
+    def __init__(self, notify, launch=None):
+        threading.Thread.__init__(self)
+        self.daemon = True
+        self.cond = threading.Condition()
+        self.pending = None
+        self.notify = notify
+        self.launch = launch or (lambda bar: luna(
+            "luna://com.webos.applicationManager/launch", {"id": OSD_APP, "params": bar}))
+
+    def show(self, bar, message):
+        with self.cond:
+            self.pending = (bar, message)
+            self.cond.notify()
+
+    def run(self):
+        while True:
+            with self.cond:
+                while self.pending is None:
+                    self.cond.wait()
+                (bar, message), self.pending = self.pending, None
+            if self.launch(bar).get("returnValue") is not True:
+                self.notify(message, False)
 
 
 def is_optical(output):
@@ -919,8 +960,9 @@ class App(object):
         self.stopping = False
 
         self.notifier = Notifier()
+        self.bar = VolumeBar(self.notifier.notify)
         self.controller = Controller(WiimClient(), self.notifier.notify, self.set_wiim,
-                                     lambda: turn_off_tv(self.press_power))
+                                     lambda: turn_off_tv(self.press_power), self.bar.show)
         self.sound = SoundOutput()
         self.power = PowerWatch(WiimClient(), self.notifier.notify)
         self.remote = Remote(self.on_action, self.on_learn)
@@ -1104,7 +1146,7 @@ class App(object):
         signal.signal(signal.SIGTERM, self.stop)
         signal.signal(signal.SIGINT, self.stop)
         log("wiim-pilot %s, HTTP przez %s" % (VERSION, "ssl" if ssl else "curl"))
-        for thread in (self.notifier, self.controller, self.sound, self.power):
+        for thread in (self.notifier, self.bar, self.controller, self.sound, self.power):
             thread.start()
         try:
             self.loop()
