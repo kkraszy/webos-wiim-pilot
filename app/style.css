@@ -1,0 +1,82 @@
+/* Chromium 79 na webOS 6: bez gap we flexie, inset, aspect-ratio, :focus-visible. */
+:root {
+    --room: #16323a;
+    --raised: #21444d;
+    --shell: #0c1d22;
+    --text: #eef5f1;
+    --quiet: #a5c0bf;
+    --brass: #f0b64a;
+    --coral: #ff9a80;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body {
+    width: 1920px; height: 1080px; overflow: hidden; padding: 44px 64px;
+    background: var(--room); color: var(--text);
+    font: 26px/1.35 "LG Smart UI", "LG Smart", Roboto, sans-serif;
+}
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 52px; line-height: 1.15; font-weight: 600; }
+h2 { font-size: 36px; font-weight: 600; }
+h3 { font-size: 26px; font-weight: 400; color: var(--quiet); margin: 20px 0 8px; }
+p { color: var(--quiet); }
+
+header { display: flex; justify-content: space-between; align-items: center; height: 116px; }
+.actions { display: flex; }
+#lang { min-height: 76px; margin-right: 24px; padding: 0 32px; }
+#detail { font-size: 28px; margin-top: 4px; }
+#detail.bad, #notice.bad { color: var(--coral); }
+
+main { display: grid; grid-template-columns: 404px 640px 1fr; column-gap: 72px; margin-top: 22px; }
+
+button, input {
+    font: inherit; color: var(--text); background: var(--raised); outline: none;
+    border: 0; border-radius: 12px; min-height: 60px; padding: 0 22px; cursor: pointer;
+}
+button:hover { background: #2c5660; }
+button.on, button.on:hover { background: var(--brass); color: #231800; }
+button.primary { background: var(--text); color: var(--room); font-weight: 600; min-height: 76px; padding: 0 44px; font-size: 30px; }
+button:focus, input:focus { box-shadow: 0 0 0 4px var(--room), 0 0 0 9px var(--text); position: relative; z-index: 1; }
+.wide { display: block; width: 100%; margin-top: 18px; }
+.options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+
+.presets { grid-template-columns: repeat(6, 1fr); }
+.presets button { padding: 0; }
+
+/* Pilot: podswietlone przyciski naleza do WiiM. */
+#remote {
+    background: var(--shell); border-radius: 96px 96px 120px 120px;
+    padding: 30px 38px 36px; height: 846px;
+    display: grid; grid-template-columns: repeat(12, 1fr); grid-auto-rows: 50px;
+    gap: 10px; align-content: start;
+}
+#remote button, #remote .fixed {
+    min-height: 0; height: 50px; padding: 0 4px; border-radius: 25px; font-size: 20px; line-height: 1;
+    display: flex; align-items: center; justify-content: center; white-space: nowrap;
+}
+#remote .fixed { color: #6f8d8e; }
+#remote .wheel { height: 110px; border: 3px solid #35565d; border-radius: 55px; }
+#remote .picked { box-shadow: 0 0 0 3px var(--shell), 0 0 0 6px var(--brass); }
+#remote button:focus { box-shadow: 0 0 0 4px var(--shell), 0 0 0 9px var(--text); }
+#remote i { width: 34px; height: 12px; border-radius: 6px; }
+
+#settings h2 + p { margin: 6px 0 14px; }
+#settings #old + h2 { margin-top: 34px; }
+#old p { margin-top: 16px; font-size: 24px; }
+.row { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; min-height: 60px; }
+.row input { width: 290px; text-align: center; }
+.row > button { min-width: 290px; }
+.stepper { display: flex; align-items: center; width: 290px; justify-content: space-between; }
+.stepper button { width: 84px; padding: 0; font-size: 34px; }
+.stepper b { font-weight: 600; font-size: 30px; }
+#notice { margin-top: 18px; min-height: 36px; }
+
+#overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(8, 20, 24, .82); display: flex; align-items: center; justify-content: center;
+}
+#overlay > div { background: var(--room); border-radius: 28px; padding: 56px 64px; width: 980px; }
+#overlay h2 { font-size: 46px; }
+#overlay p { font-size: 30px; margin: 18px 0 40px; white-space: pre-line; }
+#dialog-buttons button { min-height: 76px; margin-right: 24px; padding: 0 36px; }

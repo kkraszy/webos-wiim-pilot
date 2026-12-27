@@ -1,0 +1,165 @@
+#!/bin/sh
+#
+# wiim-pilot - sterowanie daemonem na telewizorze (root).
+# Uzycie: wiim-pilot {trial|enable|disable|start|stop|restart|status|probe|uninstall}
+# Panel uzywa dodatkowo: ui, save JSON, learn, unlearn, old-disable.
+
+export WP_DIR="${WP_DIR:-/var/lib/wiim-pilot}"
+export WP_RUN="${WP_RUN:-/var/run/wiim-pilot}"
+INITD="${WP_INITD:-/var/lib/webosbrew/init.d}"
+OLD_CONFIG="${WP_OLD_CONFIG:-/var/lib/wiim-hdmi/config}"
+SRC=$(cd "$(dirname "$0")" && pwd)
+CTL="$WP_DIR/wiim-pilot"
+DAEMON="${WP_DAEMON:-$WP_DIR/wiim_pilot.py}"
+LOG="$WP_RUN/log"
+TRIAL_SECONDS=30
+
+PY="${WP_PYTHON:-}"
+if [ -z "$PY" ]; then
+    for p in /usr/bin/python3 /usr/local/bin/python3 /opt/bin/python3; do
+        [ -x "$p" ] && PY=$p && break
+    done
+fi
+
+# PID z pliku, o ile to naprawde nasz proces (numery bywaja uzyte ponownie).
+pid_of() {
+    pid=$(cat "$WP_RUN/$1.pid" 2>/dev/null)
+    [ -n "$pid" ] && tr '\0' ' ' 2>/dev/null < "/proc/$pid/cmdline" | grep -q "$2" && echo "$pid"
+}
+daemon_pid() { pid_of daemon 'wiim_pilot\|fake_daemon'; }
+super_pid() { pid_of supervisor __supervise; }
+
+need_python() {
+    [ -n "$PY" ] && return 0
+    echo "Na telewizorze nie ma python3." >&2
+    return 1
+}
+
+copy_files() {
+    mkdir -p "$WP_DIR" "$WP_RUN" || return 1
+    [ "$SRC" = "$WP_DIR" ] && return 0
+    for f in wiim_pilot.py wiim-pilot; do
+        cp "$SRC/$f" "$WP_DIR/$f.new" && chmod 755 "$WP_DIR/$f.new" &&
+            mv "$WP_DIR/$f.new" "$WP_DIR/$f" || return 1
+    done
+}
+
+stop() {
+    # Nadzorca ginie od SIGKILL: SIGTERM powloka odlozylaby do smierci daemona
+    # i zdazyla go wskrzesic.
+    s=$(super_pid); [ -n "$s" ] && kill -9 "$s" 2>/dev/null
+    rm -f "$WP_RUN/supervisor.pid"
+    d=$(daemon_pid)
+    if [ -n "$d" ]; then
+        kill "$d" 2>/dev/null
+        i=0
+        while [ $i -lt 3 ] && kill -0 "$d" 2>/dev/null; do sleep 1; i=$((i + 1)); done
+        kill -9 "$d" 2>/dev/null
+    fi
+    rm -f "$WP_RUN/daemon.pid" "$WP_RUN/state.json"
+    return 0
+}
+
+start() {
+    need_python || return 1
+    [ -n "$(super_pid)" ] && { echo "juz dziala"; return 0; }
+    [ -f "$DAEMON" ] || { echo "brak $DAEMON" >&2; return 1; }
+    stop
+    mkdir -p "$WP_RUN"
+    setsid sh "$CTL" __supervise </dev/null >>"$LOG" 2>&1 &
+    echo "uruchomiono"
+}
+
+supervise() {
+    echo $$ > "$WP_RUN/supervisor.pid"
+    fast=0
+    while :; do
+        [ "$(wc -c < "$LOG" 2>/dev/null || echo 0)" -gt 131072 ] && : > "$LOG"
+        began=$(date +%s)
+        "$PY" -u "$DAEMON"
+        echo "daemon zakonczony (kod $?)"
+        if [ $(($(date +%s) - began)) -lt 30 ]; then fast=$((fast + 1)); else fast=0; fi
+        if [ $fast -ge 5 ]; then
+            echo "5 szybkich awarii z rzedu, poddaje sie"
+            rm -f "$WP_RUN/supervisor.pid"
+            exit 1
+        fi
+        sleep 5
+    done
+}
+
+# Daemon na chwile, bez nadzorcy i autostartu: jesli pilot przestanie dzialac,
+# wystarczy poczekac.
+trial() {
+    need_python && copy_files || return 1
+    stop
+    setsid "$PY" -u "$DAEMON" --for "${1:-$TRIAL_SECONDS}" </dev/null >>"$LOG" 2>&1 &
+    echo "proba ${1:-$TRIAL_SECONDS} s"
+}
+
+enable() {
+    need_python && copy_files || return 1
+    mkdir -p "$INITD"
+    # Nazwa bez kropki - run-parts pomija pliki z rozszerzeniem.
+    printf '#!/bin/sh\nexec %s start\n' "$CTL" > "$INITD/wiim-pilot" &&
+        chmod 755 "$INITD/wiim-pilot" || return 1
+    stop
+    start
+}
+
+save() {
+    mkdir -p "$WP_DIR" && printf '%s\n' "$1" > "$WP_DIR/config.json.tmp" &&
+        mv "$WP_DIR/config.json.tmp" "$WP_DIR/config.json"
+}
+
+old_value() { sed -n "s/^$1=//p" "$OLD_CONFIG" 2>/dev/null | tail -n 1; }
+
+ui() {
+    mkdir -p "$WP_RUN" && touch "$WP_RUN/ui"
+    echo "python=$PY"
+    echo "running=$(daemon_pid)"
+    echo "supervised=$(super_pid)"
+    [ -x "$INITD/wiim-pilot" ] && echo "autostart=1"
+    if [ -f "$WP_DIR/wiim_pilot.py" ]; then
+        echo "installed=1"
+        cmp -s "$SRC/wiim_pilot.py" "$WP_DIR/wiim_pilot.py" &&
+            cmp -s "$SRC/wiim-pilot" "$WP_DIR/wiim-pilot" || echo "outdated=1"
+    fi
+    echo "old_ip=$(old_value WIIM_IP)"
+    [ -x "$INITD/wiim-hdmi" ] && echo "old_source=$(old_value WIIM_SOURCE)"
+    echo "@@config"; cat "$WP_DIR/config.json" 2>/dev/null; echo
+    echo "@@state"; cat "$WP_RUN/state.json" 2>/dev/null; echo
+    echo "@@learned"; cat "$WP_RUN/learned.json" 2>/dev/null; echo
+    return 0
+}
+
+# Wylacza wczesniejszy projekt (wiim-hdmi): oba daemony przelaczalyby zrodlo
+# na zmiane. Pliki zostaja; powrot: cp /var/lib/wiim-hdmi/wiim-hdmi do init.d i start.
+old_disable() {
+    c=$(dirname "$OLD_CONFIG")/wiim-hdmi
+    [ -x "$c" ] && "$c" stop
+    rm -f "$INITD/wiim-hdmi"
+}
+
+case "$1" in
+    start|'') start ;;
+    stop) stop; echo "zatrzymano" ;;
+    restart) stop; start ;;
+    trial) trial "$2" ;;
+    enable) enable ;;
+    disable) stop; rm -f "$INITD/wiim-pilot"; echo "wylaczono" ;;
+    uninstall) stop; rm -f "$INITD/wiim-pilot"; rm -rf "$WP_DIR"; echo "odinstalowano" ;;
+    status)
+        d=$(daemon_pid)
+        if [ -n "$d" ]; then echo "dziala (pid $d)"; cat "$WP_RUN/state.json"; echo
+        else echo "nie dziala"; fi ;;
+    probe) need_python && "$PY" "$SRC/wiim_pilot.py" --probe $2 ;;
+    log) tail -n 60 "$LOG" 2>/dev/null || echo "log jest pusty" ;;
+    ui) ui ;;
+    save) save "$2" ;;
+    learn) rm -f "$WP_RUN/learned.json"; touch "$WP_RUN/learn" ;;
+    unlearn) rm -f "$WP_RUN/learned.json" "$WP_RUN/learn" ;;
+    old-disable) old_disable ;;
+    __supervise) supervise ;;
+    *) sed -n '3,6p' "$0"; exit 1 ;;
+esac

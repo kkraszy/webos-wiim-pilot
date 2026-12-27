@@ -1,0 +1,13 @@
+{
+  "id": "org.webosbrew.wiimpilot",
+  "version": "1.0.0",
+  "vendor": "karol",
+  "type": "web",
+  "main": "index.html",
+  "title": "WiiM Pilot",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "iconColor": "#16323a",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true
+}

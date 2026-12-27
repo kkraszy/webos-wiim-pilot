@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920">
+<title>WiiM Pilot</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+    <div>
+        <h1 id="headline">Sprawdzam telewizor…</h1>
+        <p id="detail">&nbsp;</p>
+    </div>
+    <div class="actions">
+        <button id="lang" data-nav></button>
+        <button id="power" class="primary" data-nav hidden></button>
+    </div>
+</header>
+
+<main>
+    <section id="remote" aria-label="Pilot" data-t-label></section>
+
+    <section id="assign">
+        <h2 id="key-name"></h2>
+        <p id="key-help"></p>
+        <h3 data-t>Głośność</h3>
+        <div class="options" id="volume-actions"></div>
+        <h3 data-t>Źródło WiiM</h3>
+        <div class="options" id="source-actions"></div>
+        <h3 data-t>Włącz radio i wyłącz telewizor</h3>
+        <div class="options presets" id="radio-actions"></div>
+        <button id="clear" class="wide" data-nav></button>
+        <button id="learn" class="wide" data-nav data-t>Rozpoznaj przycisk na pilocie</button>
+        <p id="notice" role="status"></p>
+    </section>
+
+    <section id="settings">
+        <h2 data-t>Po włączeniu telewizora</h2>
+        <p data-t>Przełącz WiiM na:</p>
+        <div class="options" id="auto-source"></div>
+        <div id="old" hidden>
+            <p id="old-text"></p>
+            <button id="old-disable" class="wide" data-nav data-t>Wyłącz stary skrypt</button>
+        </div>
+
+        <h2 data-t>Ustawienia</h2>
+        <div class="row"><label for="ip" data-t>Adres WiiM</label><input id="ip" data-nav readonly autocomplete="off" spellcheck="false"></div>
+        <div class="row"><span data-t>Skok głośności</span><span class="stepper" data-field="step"></span></div>
+        <div class="row"><span data-t>Najwyższa głośność</span><span class="stepper" data-field="max_volume"></span></div>
+        <div class="row"><span data-t>Komunikaty na ekranie</span><button id="toast" data-nav></button></div>
+        <div class="row"><span data-t>Steruj WiiM</span><button id="when" data-nav></button></div>
+    </section>
+</main>
+
+<div id="overlay" hidden>
+    <div role="dialog" aria-labelledby="dialog-title">
+        <h2 id="dialog-title"></h2>
+        <p id="dialog-text"></p>
+        <div id="dialog-buttons"></div>
+    </div>
+</div>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
