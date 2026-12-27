@@ -103,3 +103,7 @@ python3 -m unittest discover tests   # testy
 python3 tests/preview.py             # panel w przeglądarce, udawany pilot i WiiM
 ./build-ipk.sh                       # sam pakiet
 ```
+
+## Licencja
+
+[MIT](LICENSE)

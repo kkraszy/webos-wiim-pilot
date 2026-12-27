@@ -116,3 +116,7 @@ python3 -m unittest discover tests   # tests
 python3 tests/preview.py             # the panel in a browser, with a fake remote and WiiM
 ./build-ipk.sh                       # build the package only
 ```
+
+## License
+
+[MIT](LICENSE)
